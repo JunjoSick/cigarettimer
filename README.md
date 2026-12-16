@@ -23,6 +23,8 @@ No build step or external requests are needed. The timer, artwork, sounds, and f
 
 Select Focus, Short break, or Long break to switch phases. Changing phases discards the unfinished countdown. A skipped focus session earns no credit. Duration changes apply to the next countdown or when you reset the current one.
 
+Tap the rooftop cat or its tail to pet it. The tail also flicks occasionally on its own. With reduced motion enabled, petting shows a still heart.
+
 Statistics and preferences stay in your browser's local storage. Export a JSON copy from Statistics. The timer itself runs while the page is open. Reloading starts a fresh cycle.
 
 ## Future themes

@@ -128,6 +128,15 @@ button svg {
     height: 19%;
     border-radius: 40%;
 }
+/* The curl is part of the same pet button, including over the footer. */
+#cat::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 82%;
+    width: 9vw;
+    height: 63%;
+}
 #cat svg {
     position: absolute;
     bottom: 106%;
@@ -173,7 +182,9 @@ footer {
     color: #eee5ff;
     bottom: max(env(safe-area-inset-bottom), calc(3.3% - 22px));
     font-size: 15px;
+    pointer-events: none;
 }
+footer button { pointer-events: auto }
 #daily { gap: 10px; height: 44px; text-shadow: 0 2px 3px #090521 }
 #daily svg { width: 20px; color: var(--pink) }
 .utilities { margin-right: -10px; gap: 3px }
@@ -509,10 +520,12 @@ h3 { font-size: 16px; margin-bottom: 8px }
 @media (max-aspect-ratio: 6/5) {
     #balcony-tray { left: 28%; bottom: 8.6% }
     #cat { left: calc(50% + clamp(31.5vw, 31.5vh, 36.2vw)); top: 76%; height: 14% }
+    #cat::after { width: 12vw }
     .rooftop { width: clamp(100%, 100vh, 115vw) }
     #tail { left: 89.23%; top: 91.39%; width: 7.72%; height: 6%; --ledge: #0d0d31 }
     main { --clock: min(80vw, 52vh, 560px); top: 43% }
-    footer { bottom: max(env(safe-area-inset-bottom), calc(4.5% - 22px)) }
+    /* Fit the full button hit areas in the strip below the swinging tip. */
+    footer { bottom: max(env(safe-area-inset-bottom), calc(5.2% - 44px)) }
     .sky i:nth-of-type(n+3) { display: none }
 }
 @media (max-aspect-ratio: 2/3) {
@@ -553,7 +566,7 @@ h3 { font-size: 16px; margin-bottom: 8px }
 @media (max-height: 740px) {
     .setting-group { padding-block: 13px }
 }
-@media (max-height: 500px) and (orientation: landscape) {
+@media (max-height: 540px) and (orientation: landscape) {
     #balcony-tray { margin-bottom: 13px }
     #cat { margin-top: -12px }
     body { min-height: max(310px,100dvh) }
@@ -577,6 +590,22 @@ h3 { font-size: 16px; margin-bottom: 8px }
     .modes button { height: 26px }
     .tools button { background: #191138d9 }
     .sky { bottom: 17px }
+}
+/* Keep the footer controls beside the session count when the curl
+   swings into the lower right corner of the cropped artwork. */
+@media (6/5 < aspect-ratio <= 3/2),
+       (2/3 < aspect-ratio <= 6/5) and (max-height: 860px),
+       (aspect-ratio > 3/2) and (max-width: 860px) {
+    footer { justify-content: flex-start; gap: 20px }
+    .utilities::before {
+        content: "";
+        align-self: center;
+        width: 1px;
+        height: 18px;
+        margin-right: 8px;
+        background: var(--line);
+    }
+    #shortcuts { inset-inline: var(--pad) auto }
 }
 @media (prefers-reduced-motion: reduce) {
     #tail { display: none }
