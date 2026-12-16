@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 19" shape-rendering="crispEdges">
+  <!-- A shallower view of the glass, backlit by the horizon. -->
+  <path fill="#100c2b" d="M10 0h28v1h6v1h3v2h1v5h-1v3h-2v3h-3v2h-5v1H11v-1H6v-2H3v-3H1V9H0V4h1V2h3V1h6z"/>
+  <path fill="#38266c" d="M2 6h44v5h-2v3h-4v1h-5v1H13v-1H8v-1H5v-2H3v-2H2z"/>
+  <path fill="#1e174b" d="M7 9h33v4H36v2H13v-1H8z"/>
+  <path fill="#68469b" d="M2 6h2v5H3V9H2zm4 2h3v5H7v-2H6zm6 1h2v5h-2zm5 1h1v4h-1zm14 0h2v4h-2zm5-1h4v3h-2v2h-2zm6-2h3v4h-2v2h-2z"/>
+  <path fill="#b46aaa" d="M6 8h1v3H6zm7 7h15v1H13zm22-1h3v1h-3zm9-6h1v3h-1z"/>
+  <path fill="#9760ac" d="M10 1h28v1h6v1h2v1h1v2h-2v1h-4v1h-6v1H13V8H7V7H3V6H1V4h1V3h2V2h6z"/>
+  <path fill="#211442" d="M11 2h26v1h5v1h1v1h-4v1H9V5H5V4h1V3h5z"/>
+  <path fill="#0f0d2b" d="M13 4h23v2H13z"/>
+  <path fill="#ff9b94" d="M10 0h28v1H10zm-6 1h6v1H4zm34 0h6v1h-6zm6 1h2v1h-2zm-6 4h5v1h-5zm-25 1h18v1H13z"/>
+  <path fill="#ffdaab" d="M28 0h8v1h-8zm12 1h4v1h-4zm5 2h2v2h-2zm-2 2h2v1h-2zm-9 2h4v1h-4zM3 4h2v1H3z"/>
+  <path fill="#25174a" d="M9 5h5v3h-4V7H9zm22-5h4v3h-4zm9 5h3v2h-3z"/>
+  <path fill="#e69cd5" d="M9 7h2v1H9zm4 1h2v1h-2zM3 6h2v1H3zm19 2h4v1h-4z"/>
+</svg>

@@ -1,13 +1,10 @@
 // --- DOM Elements ---
 const timerDisplay = document.getElementById('timer-display');
-const minutesEl = document.getElementById('minutes');
-const secondsEl = document.getElementById('seconds');
 const startPauseBtn = document.getElementById('start-pause');
 const resetBtn = document.getElementById('reset');
 const skipBtn = document.getElementById('skip');
-const quoteEl = document.getElementById('quote');
-const titleEl = document.getElementById('mode-title');
-const buttArea = document.getElementById('butt-area');
+const buttAreas = document.querySelectorAll('.butt-area');
+const balconyTray = document.getElementById('balcony-tray');
 const sessionCountEl = document.getElementById('session-count');
 const sessionIndicator = document.getElementById('session-indicator');
 const notificationSound = document.getElementById('notification-sound');
@@ -53,11 +50,10 @@ const defaultSettings = {
 let settings = { ...defaultSettings };
 let timer;
 let isRunning = false;
-let isBreak = false;
-let isLongBreak = false;
-let minutes = 25;
-let seconds = 0;
-let completedSessions = 0;
+let mode = 'focus';
+let duration;
+let remaining;
+let deadline;
 let sessionsUntilLongBreak = 0;
 let smokeInterval = null;
 
@@ -68,83 +64,73 @@ let stats = {
     currentStreak: 0,
 };
 
-// --- Quotes ---
-const focusQuotes = [
-    '"The mind is a good fire to warm by, a bad one to burn by."',
-    '"Concentration is the secret of strength."',
-    '"The successful warrior is the average man, with laser-like focus."',
-    '"To produce a mighty work, you must choose a single theme..."',
-    '"The art of being wise is the art of knowing what to overlook."',
-    '"Time is the coin of your life. Spend it wisely."',
-    '"He who is not every day conquering some fear has not learned the secret of life."',
-    '"The simple act of paying attention can take you a long way."',
-    '"What you stay focused on will grow."',
-    '"Discipline is the bridge between goals and accomplishment."',
-    '"The future is something which everyone reaches at the rate of sixty minutes an hour."',
-    '"Amateurs sit and wait for inspiration, the rest of us just get up and go to work."',
-];
-
-const cigaretteQuotes = [
-    '"A cigarette is the perfect type of a perfect pleasure."',
-    '"Smoking is a striking way of staying under the radar."',
-    '"Time takes a cigarette, puts it in your mouth."',
-    '"Life is a pause between a cigarette and another."',
-    '"To smoke is to meditate on the transcendence of ash."',
-    '"Every cigarette has a story, unseen and unspoken."',
-    '"The cigarette is a portable therapist."',
-    '"Smoking is one of the leading causes of statistics."',
-    "\"A cigarette is a breathing space. It's a punctuation mark in the sentence of your day.\"",
-    '"I smoke in moderation. Only one cigarette at a time."',
-    '"There are some things that are better done with a cigarette."',
-];
-
-function getRandomQuote(quotes) {
-    return quotes[Math.floor(Math.random() * quotes.length)];
-}
-
 // --- Screen Reader Announcements ---
+let announcementTimeout;
 function announce(message) {
+    clearTimeout(announcementTimeout);
     srAnnouncer.textContent = message;
     // Clear after announcement to allow repeat announcements
-    setTimeout(() => {
+    announcementTimeout = setTimeout(() => {
         srAnnouncer.textContent = '';
     }, 1000);
 }
 
 // --- Date Utilities ---
+function localDate(date) {
+    return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'),
+        String(date.getDate()).padStart(2, '0')].join('-');
+}
+
 function getToday() {
-    return new Date().toISOString().split('T')[0];
+    return localDate(new Date());
 }
 
 function getStartOfWeek() {
     const now = new Date();
     const day = now.getDay();
     const diff = now.getDate() - day + (day === 0 ? -6 : 1);
-    return new Date(now.setDate(diff)).toISOString().split('T')[0];
+    return localDate(new Date(now.setDate(diff)));
 }
 
 function getDayName(dateStr) {
-    const date = new Date(dateStr);
+    const date = new Date(dateStr + 'T12:00:00');
     return date.toLocaleDateString('en-US', { weekday: 'short' });
 }
 
 function isYesterday(dateStr) {
     const yesterday = new Date();
     yesterday.setDate(yesterday.getDate() - 1);
-    return dateStr === yesterday.toISOString().split('T')[0];
+    return dateStr === localDate(yesterday);
+}
+
+// Private browsing or a damaged entry should not prevent the clock from rendering.
+function readSaved(key) {
+    try {
+        return JSON.parse(localStorage.getItem(key));
+    } catch {
+        return null;
+    }
+}
+
+function saveLocal(key, value) {
+    try {
+        localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+        announce('Storage unavailable. Changes will last until you close this page.');
+    }
 }
 
 // --- Statistics Functions ---
 function loadStats() {
-    const saved = localStorage.getItem('pomodoroStats');
-    if (saved) {
-        stats = JSON.parse(saved);
+    const saved = readSaved('pomodoroStats');
+    if (Array.isArray(saved?.sessions)) {
+        stats = { ...stats, ...saved };
     }
     updateStreak();
 }
 
 function saveStats() {
-    localStorage.setItem('pomodoroStats', JSON.stringify(stats));
+    saveLocal('pomodoroStats', stats);
 }
 
 function recordSession(focusMinutes) {
@@ -222,7 +208,7 @@ function getWeekChartData() {
     for (let i = 6; i >= 0; i--) {
         const date = new Date(today);
         date.setDate(date.getDate() - i);
-        const dateStr = date.toISOString().split('T')[0];
+        const dateStr = localDate(date);
         const entry = stats.sessions.find((s) => s.date === dateStr);
 
         data.push({
@@ -249,6 +235,7 @@ function updateStatsDisplay() {
     const week = getWeekStats();
     const total = getTotalStats();
 
+    document.getElementById('day-unit').textContent = stats.currentStreak === 1 ? 'day' : 'days';
     document.getElementById('current-streak').textContent = stats.currentStreak;
     document.getElementById('today-sessions').textContent = today.count;
     document.getElementById('today-focus-time').textContent = formatTime(
@@ -263,6 +250,12 @@ function updateStatsDisplay() {
         total.focusMinutes
     );
 
+    sessionCountEl.textContent = today.count + (today.count === 1 ? ' session today' : ' sessions today');
+    balconyTray.title = sessionCountEl.textContent + ' · View statistics';
+    for (const area of buttAreas) area.replaceChildren();
+    // Keep the latest sixteen visible so a new butt always gets its own landing.
+    for (let i = Math.max(0, today.count - 16); i < today.count; i++) renderButt(i);
+
     // Update week chart
     renderWeekChart();
 }
@@ -272,6 +265,7 @@ function renderWeekChart() {
     const data = getWeekChartData();
     const maxCount = Math.max(...data.map((d) => d.count), 1);
 
+    chart.setAttribute('aria-label', data.map(d => d.day + ': ' + d.count).join(', '));
     chart.innerHTML = data
         .map((d) => {
             const height = (d.count / maxCount) * 100;
@@ -319,29 +313,22 @@ function clearStats() {
             lastActiveDate: null,
             currentStreak: 0,
         };
-        completedSessions = 0;
         sessionsUntilLongBreak = 0;
-        sessionCountEl.textContent = '0';
-        buttArea.innerHTML = '';
         saveStats();
         updateStatsDisplay();
         renderSessionIndicator();
-        localStorage.removeItem('pomodoroSessions');
         announce('All statistics cleared');
     }
 }
 
 // --- Settings Functions ---
 function loadSettings() {
-    const saved = localStorage.getItem('pomodoroSettings');
-    if (saved) {
-        settings = { ...defaultSettings, ...JSON.parse(saved) };
-    }
+    settings = { ...defaultSettings, ...readSaved('pomodoroSettings') };
     applySettingsToUI();
 }
 
 function saveSettings() {
-    localStorage.setItem('pomodoroSettings', JSON.stringify(settings));
+    saveLocal('pomodoroSettings', settings);
 }
 
 function applySettingsToUI() {
@@ -358,6 +345,10 @@ function applySettingsToUI() {
 }
 
 function updateSettingDisplayValues() {
+    for (const slider of settingsPanel.querySelectorAll('input[type=range]')) {
+        const ratio = (slider.value - slider.min) / (slider.max - slider.min);
+        slider.style.setProperty('--fill', ratio * 100 + '%');
+    }
     document.getElementById('focus-duration-value').textContent =
         `${focusDurationInput.value} min`;
     document.getElementById('short-break-duration-value').textContent =
@@ -369,6 +360,7 @@ function updateSettingDisplayValues() {
 }
 
 function openPanel(panel, overlay, btn) {
+    finishFlight();
     panel.classList.add('open');
     panel.setAttribute('aria-hidden', 'false');
     overlay.classList.add('open');
@@ -376,21 +368,18 @@ function openPanel(panel, overlay, btn) {
     btn.setAttribute('aria-expanded', 'true');
     document.body.style.overflow = 'hidden';
 
-    // Focus first focusable element
-    const firstFocusable = panel.querySelector('button, input, [tabindex="0"]');
-    if (firstFocusable) {
-        setTimeout(() => firstFocusable.focus(), 100);
-    }
+    panel.scrollTop = 0;
+    panel.querySelector('button').focus({ preventScroll: true });
 }
 
 function closePanel(panel, overlay, btn) {
     panel.classList.remove('open');
+    btn.focus({ preventScroll: true });
     panel.setAttribute('aria-hidden', 'true');
     overlay.classList.remove('open');
     overlay.setAttribute('aria-hidden', 'true');
     btn.setAttribute('aria-expanded', 'false');
     document.body.style.overflow = '';
-    btn.focus();
 }
 
 function openSettings() {
@@ -401,13 +390,16 @@ function closeSettings() {
     closePanel(settingsPanel, settingsOverlay, settingsBtn);
 }
 
-function openStats() {
+let statsOpener;
+function openStats(event) {
+    statsOpener = event.currentTarget;
+    updateStreak();
     updateStatsDisplay();
-    openPanel(statsPanel, statsOverlay, statsBtn);
+    openPanel(statsPanel, statsOverlay, statsOpener);
 }
 
 function closeStats() {
-    closePanel(statsPanel, statsOverlay, statsBtn);
+    closePanel(statsPanel, statsOverlay, statsOpener);
 }
 
 function handleSettingChange() {
@@ -423,26 +415,17 @@ function handleSettingChange() {
     updateSettingDisplayValues();
     saveSettings();
 
-    // Update smoke effect
-    if (!settings.smokeEnabled) {
-        stopSmoke();
-    } else if (isBreak && isRunning) {
-        startSmoke();
-    }
-
-    // If timer isn't running and we're at the start, update display
-    if (!isRunning && seconds === 0) {
-        if (!isBreak) {
-            minutes = settings.focusDuration;
-        }
+    updateSoundButton();
+    syncSmoke();
+    if (!isRunning && remaining === duration) {
+        remaining = duration = modeDuration();
         updateDisplay();
     }
-
     renderSessionIndicator();
 }
 
 // --- Notification Functions ---
-function sendNotification(title, body) {
+async function sendNotification(title, body) {
     if (
         !settings.notificationsEnabled ||
         !('Notification' in window) ||
@@ -451,16 +434,19 @@ function sendNotification(title, body) {
         return;
     }
 
-    if (document.hidden) {
-        new Notification(title, {
-            body: body,
-            icon: './icon-192.png',
-            tag: 'pomodoro-timer',
-        });
+    if (!document.hidden) return;
+    const options = { body, icon: './icon-192.png', tag: 'pomodoro-timer' };
+    try {
+        const registration = await navigator.serviceWorker?.getRegistration();
+        if (registration?.active) await registration.showNotification(title, options);
+        else new Notification(title, options);
+    } catch (error) {
+        console.warn('Notification unavailable', error);
     }
 }
 
 async function enableNotifications() {
+    if (!notificationsEnabledInput.checked) return handleSettingChange();
     if (!('Notification' in window)) {
         alert('Your browser does not support notifications.');
         notificationsEnabledInput.checked = false;
@@ -487,40 +473,20 @@ async function enableNotifications() {
 
 // --- Smoke Effects ---
 function createSmokeParticle() {
-    if (!settings.smokeEnabled || !isBreak) return;
-
     const particle = document.createElement('div');
     particle.className = 'smoke-particle';
-
-    // Random starting position near bottom center
-    const startX = 45 + Math.random() * 10;
-    particle.style.left = `${startX}%`;
-    particle.style.bottom = '10%';
-
-    // Random drift direction
-    const drift = (Math.random() - 0.5) * 100;
-    particle.style.setProperty('--drift', `${drift}px`);
-
-    // Random size
-    const size = 30 + Math.random() * 40;
-    particle.style.width = `${size}px`;
-    particle.style.height = `${size}px`;
-
-    // Random duration
-    const duration = 4 + Math.random() * 3;
-    particle.style.animationDuration = `${duration}s`;
-
+    particle.style.setProperty('--drift', (Math.random() * 18 - 14) + 'px');
     smokeContainer.appendChild(particle);
-
-    // Remove after animation
-    setTimeout(() => {
-        particle.remove();
-    }, duration * 1000);
+    setTimeout(() => particle.remove(), 2500);
 }
 
-function startSmoke() {
-    if (smokeInterval) return;
-    smokeInterval = setInterval(createSmokeParticle, 300);
+function syncSmoke() {
+    if (!settings.smokeEnabled || !isRunning || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        stopSmoke();
+    } else if (!smokeInterval) {
+        createSmokeParticle();
+        smokeInterval = setInterval(createSmokeParticle, 320);
+    }
 }
 
 function stopSmoke() {
@@ -533,247 +499,275 @@ function stopSmoke() {
 }
 
 // --- Visual Functions ---
-function renderButt() {
-    const buttImg = document.createElement('img');
-    buttImg.src = './butt.png';
-    buttImg.className = 'cigarette-butt';
-    buttImg.alt = '';
-    buttImg.setAttribute('aria-hidden', 'true');
-
-    // FIXED: Reduced random range to keep butts inside the ashtray bowl
-    const offsetX = -5;
-    const offsetY = -5;
-    const radiusX = 25; // Was 35, reduced to prevent edge clipping
-    const radiusY = 15; // Was 20, reduced to keep inside top/bottom rims
-    
-    const angle = Math.random() * 2 * Math.PI;
-    const randomRadius = Math.sqrt(Math.random());
-    const x = randomRadius * radiusX * Math.cos(angle);
-    const y = randomRadius * radiusY * Math.sin(angle);
-    const finalRotation = Math.random() * 360;
-
-    buttImg.style.left = `${50 + offsetX + x}%`;
-    buttImg.style.top = `${50 + offsetY + y}%`;
-    buttImg.style.transform = `translate(-50%, -50%) rotate(${finalRotation}deg)`;
-
-    buttArea.appendChild(buttImg);
+function renderButt(index) {
+    // Keep each session in the same position each time the drawer opens.
+    const butt = document.createElement('span');
+    butt.className = 'cigarette-butt';
+    butt.style.left = 18 + (index * 37) % 70 + '%';
+    butt.style.top = 18 + (index * 29) % 65 + '%';
+    butt.style.rotate = 150 + (index * 41 + 52) % 65 + 'deg';
+    for (const area of buttAreas) area.appendChild(butt.cloneNode());
 }
 
+// Throw a visual copy. The session is already saved and the next phase can
+// start immediately, even when the browser suspends the animation.
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let flight;
+
+function finishFlight() {
+    balconyTray.querySelector('.tray-smoke')?.remove();
+    if (!flight) return;
+    for (const animation of flight.animations) animation.cancel();
+    flight.butt.remove();
+    flight = null;
+}
+
+// Start the wisps on the same timeline as impact. They sit outside the
+// clipped bowl, directly above the charred end of the newest filter.
+function smokeAfterLanding(landed, angle, delay) {
+    if (!settings.smokeEnabled) return;
+    const tray = balconyTray.querySelector('.tray');
+    const plume = document.createElement('span');
+    plume.className = 'tray-smoke';
+    const tip = angle * Math.PI / 180;
+    const area = landed.parentElement;
+    const x = area.offsetLeft + landed.offsetLeft + Math.cos(tip) * landed.offsetWidth * .4;
+    const y = area.offsetTop + landed.offsetTop + Math.sin(tip) * landed.offsetWidth * .4;
+    plume.style.left = x + 'px';
+    plume.style.top = Math.min(y, tray.offsetHeight * .28) + 'px';
+    tray.appendChild(plume);
+
+    const glow = document.createElement('span');
+    plume.appendChild(glow);
+    glow.animate([{ opacity: .95 }, { opacity: .48 }, { opacity: 0 }],
+        { delay, duration: 2100 });
+
+    // Successive pixels follow a gently shifting column, widening as it cools.
+    const rise = Math.min(78, Math.max(46, tray.offsetWidth));
+    for (let i = 0; i < 17; i++) {
+        const pixel = document.createElement('i');
+        plume.appendChild(pixel);
+        const drift = Math.sin(i * .48);
+        const frames = Array.from({ length: 19 }, (_, j) => {
+            const t = j / 18;
+            const dx = Math.round(t * (3 + 4 * drift) + Math.sin(t * 9 + i * .15) * t * 4);
+            const dy = Math.round(-rise * t / 2);
+            return {
+                transform: `translate(${dx * 2}px, ${dy * 2}px) scale(${1 + Math.floor(t * 3) * .5})`,
+                opacity: .8 * (1 - t) * (1 - i / 23),
+            };
+        });
+        const wisp = pixel.animate(frames, {
+            delay: delay + 70 + i * 125, duration: 1900, easing: 'steps(18, end)',
+        });
+        if (i === 16) wisp.onfinish = () => plume.remove();
+    }
+}
+
+function tossButt() {
+    finishFlight();
+    if (document.hidden || reduceMotion.matches || !paper.animate ||
+        document.querySelector('.side-panel.open')) return;
+
+    const cigarette = paper.parentElement;
+    const landed = balconyTray.querySelector('.cigarette-butt:last-child');
+    const source = cigarette.getBoundingClientRect();
+    const target = landed.getBoundingClientRect();
+    const width = paper.querySelector('.ember').getBoundingClientRect().right - source.left;
+    const x = source.left + width / 2;
+    const y = source.top + source.height / 2;
+    const dx = target.left + target.width / 2 - x;
+    const dy = target.top + target.height / 2 - y;
+    const angle = parseFloat(landed.style.rotate);
+
+    const butt = document.createElement('span');
+    butt.className = 'flying-butt';
+    butt.setAttribute('aria-hidden', 'true');
+    Object.assign(butt.style, {
+        left: x + 'px', top: y + 'px',
+        width: width + 'px', height: source.height + 'px',
+    });
+    document.body.appendChild(butt);
+
+    // A small outward flick, then gravity. Project the horizontal travel
+    // and apparent size with the same depth so the butt never doubles back.
+    const depth = Math.sqrt(width / landed.offsetWidth);
+    const duration = Math.max(480, Math.min(760, 40 * Math.sqrt(Math.abs(dy))));
+    const tilt = 14;
+    const frames = Array.from({ length: 41 }, (_, i) => {
+        const t = i / 40;
+        const travel = depth * t / (1 + (depth - 1) * t);
+        // Air resistance takes the sideways speed out of the flick.
+        const left = dx * (1 - (1 - travel) ** 2.4);
+        const down = dy * travel * (1.22 * t - .22);
+        const turn = (angle - tilt) * t;
+        const w = 1 + (landed.offsetWidth / width - 1) * travel;
+        const h = 1 + (landed.offsetHeight / source.height - 1) * travel;
+        return {
+            opacity: 1,
+            transform: `translate(${left}px, ${down}px) rotate(${turn}deg) scale(${w}, ${h})`,
+        };
+    });
+    const arc = butt.animate(frames, duration);
+    const bounce = landed.animate([
+        { translate: '-50% -50%', transform: `rotate(-${tilt}deg)`, easing: 'ease-out' },
+        { translate: '-50% -135%', transform: 'rotate(5deg)', offset: .32, easing: 'ease-in' },
+        { translate: '-50% -50%', transform: 'rotate(7deg)', offset: .65, easing: 'ease-out' },
+        { translate: '-50% -68%', transform: 'rotate(2deg)', offset: .81, easing: 'ease-in' },
+        { translate: '-50% -50%', transform: 'none' },
+    ], { delay: duration, duration: 185 });
+    smokeAfterLanding(landed, angle, duration);
+    flight = { butt, animations: [
+        arc, bounce,
+        landed.animate([{ opacity: 0 }, { opacity: 0 }], duration),
+        cigarette.animate([{ opacity: 0 }, { opacity: 1 }],
+            { delay: duration - 200, duration: 280, fill: 'backwards' }),
+    ] };
+    bounce.onfinish = () => {
+        if (flight?.butt !== butt) return;
+        butt.remove();
+        flight = null;
+    };
+}
+
+window.addEventListener('resize', finishFlight);
+document.addEventListener('visibilitychange', finishFlight);
+reduceMotion.addEventListener('change', finishFlight);
+
 function renderSessionIndicator() {
-    sessionIndicator.innerHTML = '';
     const total = settings.longBreakInterval;
-
-    sessionIndicator.setAttribute('aria-valuenow', sessionsUntilLongBreak);
+    const complete = Math.min(sessionsUntilLongBreak, total);
+    const current = Math.min(complete + (mode === 'focus' ? 1 : 0), total);
+    document.getElementById('session-label').textContent = mode === 'focus'
+        ? 'Session ' + current + ' of ' + total
+        : complete + ' of ' + total + ' completed';
+    sessionIndicator.replaceChildren();
+    sessionIndicator.setAttribute('aria-valuenow', complete);
     sessionIndicator.setAttribute('aria-valuemax', total);
-
     for (let i = 0; i < total; i++) {
         const dot = document.createElement('span');
         dot.className = 'session-dot';
-        dot.setAttribute('aria-hidden', 'true');
-        if (i < sessionsUntilLongBreak) {
-            dot.classList.add('completed');
-        }
+        if (i < complete) dot.classList.add('completed');
+        else if (i < current) dot.classList.add('current');
         sessionIndicator.appendChild(dot);
     }
 }
 
-function addCigaretteButt() {
-    completedSessions++;
-    sessionsUntilLongBreak++;
-    renderButt();
-    renderSessionIndicator();
+// Seven by eleven pixel numerals. Opposite winding cuts out the counters.
+const numbers = [
+    'M1 0h5v1h1v9H6v1H1v-1H0V1h1z M2 2v7h3V2z',
+    'M3 0h2v9h2v2H0V9h3V3H1V2h1V1h1z',
+    'M1 0h5v1h1v5H6v1H2v2h5v2H0V6h1V5h4V2H0V1h1z',
+    'M0 0h6v1h1v4H6v1h1v4H6v1H0V9h5V7H2V5h3V2H0z',
+    'M0 0h2v5h3V0h2v11H5V7H0z',
+    'M0 0h7v2H2v2h4v1h1v5H6v1H0V9h5V6H0z',
+    'M1 0h5v2H2v2h4v1h1v5H6v1H1v-1H0V1h1z M2 6v3h3V6z',
+    'M0 0h7v5H6v2H5v4H3V7h1V5h1V2H0z',
+    'M1 0h5v1h1v4H6v1h1v4H6v1H1v-1H0V6h1V5H0V1h1z M2 2v3h3V2z M2 7v2h3V7z',
+    'M1 0h5v1h1v9H6v1H1V9h4V7H1V6H0V1h1z M2 2v3h3V2z',
+];
+const digits = timerDisplay.querySelectorAll('path');
+const modes = {focus: 'Focus', short: 'Short break', long: 'Long break'};
+const soundButton = document.getElementById('sound-btn');
+const paper = document.querySelector('.paper');
 
-    // Record the session
-    recordSession(settings.focusDuration);
+function updateSoundButton() {
+    soundButton.setAttribute('aria-pressed', settings.soundEnabled);
+    soundButton.title = settings.soundEnabled ? 'Mute sound' : 'Enable sound';
 }
 
-// --- Timer Logic ---
 function updateDisplay() {
-    const min = String(minutes).padStart(2, '0');
-    const sec = String(seconds).padStart(2, '0');
-    minutesEl.textContent = min;
-    secondsEl.textContent = sec;
-
-    let titleText = 'Focus';
-    if (isBreak) {
-        titleText = isLongBreak ? 'Long Break' : 'Cigarette Time';
-    }
-    document.title = `${min}:${sec} - ${titleText}`;
+    const seconds = Math.ceil(remaining / 1000);
+    const time = String(Math.floor(seconds / 60)).padStart(2, '0') + ':' +
+        String(seconds % 60).padStart(2, '0');
+    document.getElementById('time-text').textContent = time;
+    document.title = time + ' · ' + modes[mode] + ' · Cigarettimer';
+    for (const i of [0, 1, 3, 4]) digits[i].setAttribute('d', numbers[time[i]]);
+    paper.style.right = (1 - remaining / duration) * 76 + '%';
 }
 
-function playSound(sound) {
-    if (!settings.soundEnabled) return;
+function modeDuration() {
+    return settings[mode === 'focus' ? 'focusDuration' : mode + 'BreakDuration'] * 60000;
+}
 
-    sound.currentTime = 0;
-    sound.play().catch(() => {
-        // Autoplay blocked, ignore
+function setRunning(running, label) {
+    isRunning = running;
+    clearTimeout(timer);
+    startPauseBtn.querySelector('span').textContent = label;
+    startPauseBtn.setAttribute('aria-label', label + ' timer');
+    document.body.classList.toggle('running', running);
+    syncSmoke();
+}
+
+function selectMode(next) {
+    setRunning(false, 'Start');
+    if (mode === 'long' && next !== 'long') sessionsUntilLongBreak = 0;
+    mode = next;
+    remaining = duration = modeDuration();
+    document.body.classList.toggle('break-mode', mode !== 'focus');
+    document.querySelectorAll('[data-mode]').forEach(button => {
+        button.setAttribute('aria-pressed', button.dataset.mode === mode);
     });
+    renderSessionIndicator();
+    updateDisplay();
+    announce(modes[mode] + ', ' + duration / 60000 + ' minutes.');
 }
 
-function switchMode() {
-    isBreak = !isBreak;
-
-    timerDisplay.classList.add('fading');
-    quoteEl.style.opacity = '0';
-
-    setTimeout(() => {
-        if (isBreak) {
-            // Switching to break
-            playSound(pauseSound);
-            addCigaretteButt();
-
-            // Check if it's time for a long break
-            if (sessionsUntilLongBreak >= settings.longBreakInterval) {
-                isLongBreak = true;
-                minutes = settings.longBreakDuration;
-                titleEl.textContent = 'Long Break';
-                announce(
-                    `Great work! Long break time. ${settings.longBreakDuration} minutes.`
-                );
-                sendNotification(
-                    'Long Break Time! 🎉',
-                    `Great work! Take a ${settings.longBreakDuration} minute break.`
-                );
-            } else {
-                isLongBreak = false;
-                minutes = settings.shortBreakDuration;
-                titleEl.textContent = 'Cigarette Time';
-                announce(`Break time. ${settings.shortBreakDuration} minutes.`);
-                sendNotification(
-                    'Break Time! 🚬',
-                    `Take a ${settings.shortBreakDuration} minute break.`
-                );
-            }
-
-            quoteEl.textContent = getRandomQuote(cigaretteQuotes);
-            document.body.classList.add('break-mode');
-            startSmoke();
-        } else {
-            // Switching to focus
-            playSound(notificationSound);
-            stopSmoke();
-
-            // Reset long break counter after a long break
-            if (isLongBreak) {
-                sessionsUntilLongBreak = 0;
-                isLongBreak = false;
-                renderSessionIndicator();
-            }
-
-            minutes = settings.focusDuration;
-            titleEl.textContent = 'Focus';
-            quoteEl.textContent = getRandomQuote(focusQuotes);
-            document.body.classList.remove('break-mode');
-            announce(`Focus time. ${settings.focusDuration} minutes.`);
-            sendNotification(
-                'Focus Time! 💪',
-                `Time to focus for ${settings.focusDuration} minutes.`
-            );
-        }
-
-        seconds = 0;
+function advance(completed) {
+    if (completed && mode === 'focus') {
+        sessionsUntilLongBreak++;
+        recordSession(duration / 60000);
         updateDisplay();
-        sessionCountEl.textContent = completedSessions;
+        tossButt();
+    }
+    const nextBreak = sessionsUntilLongBreak >= settings.longBreakInterval ? 'long' : 'short';
+    selectMode(mode === 'focus' ? nextBreak : 'focus');
+    if (settings.autoStart) startTimer();
+    if (!completed) return;
+    if (settings.soundEnabled) {
+        const sound = mode === 'focus' ? notificationSound : pauseSound;
+        sound.currentTime = 0;
+        sound.play().catch(() => {});
+    }
+    sendNotification(modes[mode], duration / 60000 + ' minutes');
+}
 
-        timerDisplay.classList.remove('fading');
-        quoteEl.style.transition = 'opacity 0.4s ease-in-out';
-        quoteEl.style.opacity = '1';
-
-        // Auto-start if enabled
-        if (settings.autoStart) {
-            startTimer();
-        } else {
-            pauseTimer();
-            startPauseBtn.textContent = 'Start';
-            document.getElementById('app-container').classList.remove('is-paused');
-        }
-    }, 400);
+// Derive time from a deadline so throttled background tabs catch up in one tick.
+function tick() {
+    remaining = Math.max(0, deadline - Date.now());
+    if (!remaining) return advance(true);
+    updateDisplay();
+    timer = setTimeout(tick, remaining % 1000 || 1000);
 }
 
 function startTimer() {
     if (isRunning) return;
-    isRunning = true;
-    startPauseBtn.textContent = 'Pause';
-    startPauseBtn.setAttribute('aria-label', 'Pause timer');
-    document.getElementById('app-container').classList.remove('is-paused');
-
-    announce(`Timer started. ${minutes} minutes ${seconds} seconds remaining.`);
-
-    if (minutes === settings.focusDuration && seconds === 0 && !isBreak) {
-        document.getElementById('app-container').classList.add('animate-start');
-    }
-
-    // Start smoke if on break
-    if (isBreak && settings.smokeEnabled) {
-        startSmoke();
-    }
-
-    timer = setInterval(() => {
-        if (seconds === 0) {
-            if (minutes === 0) {
-                switchMode();
-            } else {
-                minutes--;
-                seconds = 59;
-            }
-        } else {
-            seconds--;
-        }
-        updateDisplay();
-    }, 1000);
+    setRunning(true, 'Pause');
+    deadline = Date.now() + remaining;
+    tick();
+    announce(modes[mode] + ' started.');
 }
 
 function pauseTimer() {
-    clearInterval(timer);
-    isRunning = false;
-    startPauseBtn.textContent = 'Resume';
-    startPauseBtn.setAttribute('aria-label', 'Resume timer');
-    document.getElementById('app-container').classList.add('is-paused');
-    stopSmoke();
+    remaining = Math.max(0, deadline - Date.now());
+    if (!remaining) return advance(true);
+    setRunning(false, 'Resume');
+    updateDisplay();
     announce('Timer paused.');
 }
 
 function resetTimer() {
-    pauseTimer();
-    isBreak = false;
-    isLongBreak = false;
-    minutes = settings.focusDuration;
-    seconds = 0;
-    sessionsUntilLongBreak = 0;
-    titleEl.textContent = 'Focus';
-    quoteEl.textContent = getRandomQuote(focusQuotes);
-    startPauseBtn.textContent = 'Start';
-    startPauseBtn.setAttribute('aria-label', 'Start timer');
-    completedSessions = 0;
-    sessionCountEl.textContent = '0';
-    buttArea.innerHTML = '';
-    document.body.classList.remove('break-mode');
-    document.getElementById('app-container').classList.remove('is-paused');
-    stopSmoke();
-    renderSessionIndicator();
-    updateDisplay();
+    selectMode(mode);
     announce('Timer reset.');
 }
 
 function skipToNext() {
-    clearInterval(timer);
-    isRunning = false;
-    stopSmoke();
-    announce('Skipping to next phase.');
-    switchMode();
-
-    if (!settings.autoStart) {
-        startTimer();
-    }
+    advance(false);
 }
 
 // --- Keyboard Shortcuts ---
 function handleKeydown(e) {
-    // Don't trigger shortcuts when typing in inputs or when panels are open
-    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
-        return;
-    }
-
+    if (e.repeat || e.defaultPrevented) return;
     // Close panels with Escape
     if (e.key === 'Escape') {
         if (settingsPanel.classList.contains('open')) {
@@ -801,6 +795,7 @@ function handleKeydown(e) {
 
     switch (e.key.toLowerCase()) {
         case ' ':
+            if (e.target.closest('button:focus-visible')) return;
             e.preventDefault();
             if (isRunning) {
                 pauseTimer();
@@ -856,6 +851,38 @@ startPauseBtn.addEventListener('click', () => {
 resetBtn.addEventListener('click', resetTimer);
 skipBtn.addEventListener('click', skipToNext);
 
+document.querySelectorAll('[data-mode]').forEach(button => {
+    button.addEventListener('click', () => {
+        if (button.dataset.mode !== mode) selectMode(button.dataset.mode);
+    });
+});
+soundButton.addEventListener('click', () => {
+    soundEnabledInput.checked = !soundEnabledInput.checked;
+    handleSettingChange();
+});
+document.getElementById('daily').addEventListener('click', openStats);
+balconyTray.addEventListener('click', openStats);
+const cat = document.getElementById('cat');
+cat.addEventListener('click', () => {
+    if (cat.classList.contains('petted')) return;
+    cat.classList.add('petted');
+    announce('Purr.');
+    setTimeout(() => cat.classList.remove('petted'), 1400);
+});
+const expand = document.getElementById('expand');
+expand.hidden = !document.fullscreenEnabled;
+expand.addEventListener('click', async () => {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+});
+document.addEventListener('fullscreenchange', () => {
+    expand.title = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen';
+    expand.setAttribute('aria-label', expand.title);
+    expand.querySelector('path').setAttribute('d', document.fullscreenElement
+        ? 'M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5'
+        : 'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5');
+});
+
 // Settings listeners
 settingsBtn.addEventListener('click', openSettings);
 settingsClose.addEventListener('click', closeSettings);
@@ -886,7 +913,7 @@ trapFocus(statsPanel);
 
 // --- Service Worker Registration ---
 function registerServiceWorker() {
-    if ('serviceWorker' in navigator) {
+    if ('serviceWorker' in navigator && location.protocol !== 'file:') {
         navigator.serviceWorker
             .register('./sw.js')
             .then((registration) => {
@@ -900,34 +927,25 @@ function registerServiceWorker() {
 
 // --- Initialize App ---
 function initializeApp() {
-    // Favicon
-    const favicon = document.createElement('link');
-    favicon.rel = 'icon';
-    favicon.href =
-        'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect x="30" y="20" width="40" height="60" rx="5" fill="%23FDF5E6"/><rect x="30" y="20" width="40" height="15" rx="5" fill="%23FFA500"/></svg>';
-    document.head.appendChild(favicon);
-
-    // Load settings and stats
     loadSettings();
     loadStats();
+    updateSoundButton();
+    updateStatsDisplay();
+    selectMode('focus');
 
-    // Set initial timer based on settings
-    minutes = settings.focusDuration;
-
-    // Load saved session count for today's display
-    const todayStats = getTodayStats();
-    completedSessions = todayStats.count;
-    for (let i = 0; i < completedSessions; i++) {
-        renderButt();
-    }
-
-    sessionCountEl.textContent = completedSessions;
-    quoteEl.textContent = getRandomQuote(focusQuotes);
-    renderSessionIndicator();
-    updateDisplay();
-
-    // Register service worker
     registerServiceWorker();
+
+    // Refresh the daily total even when the timer is idle at midnight.
+    function scheduleDayChange() {
+        const midnight = new Date();
+        midnight.setHours(24, 0, 0, 0);
+        setTimeout(() => {
+            updateStreak();
+            updateStatsDisplay();
+            scheduleDayChange();
+        }, midnight.getTime() - Date.now() + 100);
+    }
+    scheduleDayChange();
 }
 
 initializeApp();
