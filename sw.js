@@ -1,7 +1,8 @@
-const CACHE_NAME = 'cigarettimer-v8';
+const CACHE_NAME = 'cigarettimer-v9';
 const ASSETS = [
     './', './index.html', './style.css', './script.js', './tail.js', './manifest.json',
-    './rooftop.png', './rooftop-mobile.png', './rooftop-square.png', './icon.svg',
+    './rooftop.png', './rooftop-mobile.png', './rooftop-square.png',
+    './rooftop-day.webp', './rooftop-day-mobile.webp', './rooftop-day-square.webp', './icon.svg',
     './icon-192.png', './icon-512.png',
     './fonts/pixelify.ttf', './fonts/dm-sans.ttf',
     './tray.svg', './balcony-tray.svg', './notification.mp3', './pause.mp3',

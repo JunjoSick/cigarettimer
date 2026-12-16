@@ -23,13 +23,13 @@ No build step or external requests are needed. The timer, artwork, sounds, and f
 
 Select Focus, Short break, or Long break to switch phases. Changing phases discards the unfinished countdown. A skipped focus session earns no credit. Duration changes apply to the next countdown or when you reset the current one.
 
-Tap the rooftop cat or its tail to pet it. The tail also flicks occasionally on its own. With reduced motion enabled, petting shows a still heart.
+Tap the rooftop cat or its tail to pet it. Each tap adds a heart while the tail finishes its swish. The tail also flicks occasionally on its own. With reduced motion enabled, the tail and hearts stay still.
 
 Statistics and preferences stay in your browser's local storage. Export a JSON copy from Statistics. The timer itself runs while the page is open. Reloading starts a fresh cycle.
 
-## Future themes
+## Rooftop scenes
 
-Light mode shows the rooftop during the day. Dark mode shows it at night. The current scene is sunset.
+The timer opens at sunset by default. Use the sun button beside the sound control to switch to daytime, or the sunset button to switch back. Changing the scene keeps the countdown running. Your browser remembers the scene, and both scenes are available offline once the app has cached its files.
 
 ## Fonts
 
