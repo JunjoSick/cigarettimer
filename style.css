@@ -569,10 +569,12 @@ h3 { font-size: 16px; margin-bottom: 8px }
     main { --clock: min(54vw, 58vh, 640px) }
 }
 @media (max-aspect-ratio: 6/5) {
+    /* Keep the left crossarm in view and the pet button tied to the same crop. */
+    body { --rooftop-width: clamp(100%, 100vh, 108vw) }
     #balcony-tray { left: 28%; bottom: 8.6% }
-    #cat { left: calc(50% + clamp(31.5vw, 31.5vh, 36.2vw)); top: 76%; height: 14% }
+    #cat { left: calc(50% + var(--rooftop-width) * .315); top: 76%; height: 14% }
     #cat::after { width: 12vw }
-    .rooftop { width: clamp(100%, 100vh, 115vw) }
+    .rooftop { width: var(--rooftop-width) }
     #tail { left: 89.23%; top: 91.39%; width: 7.72%; height: 6%; --ledge: #0d0d31 }
     .day #tail { --ledge: #2b4784 }
     main { --clock: min(80vw, 52vh, 560px); top: 43% }
@@ -585,7 +587,7 @@ h3 { font-size: 16px; margin-bottom: 8px }
     #cat { left: 80.5%; top: 78%; height: 10%; width: 10% }
     .rooftop { width: 100% }
     #tail { left: 90.85%; top: 88.59%; width: 10.6%; height: 4.19%; --ledge: #0d0d30 }
-    .day #tail { --ledge: #2a4781; left: 90.75%; top: 88.35% }
+    .day #tail { --ledge: #2a4781 }
     footer { bottom: max(env(safe-area-inset-bottom), calc(5.5% - 22px)) }
 }
 @media (max-width: 680px), (max-height: 665px) {

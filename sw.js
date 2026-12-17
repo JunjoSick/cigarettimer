@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cigarettimer-v9';
+const CACHE_NAME = 'cigarettimer-v10';
 const ASSETS = [
     './', './index.html', './style.css', './script.js', './tail.js', './manifest.json',
     './rooftop.png', './rooftop-mobile.png', './rooftop-square.png',
@@ -9,8 +9,10 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', event => {
+    // Revalidate on upgrade so a fresh HTTP cache entry can't pin the previous artwork.
+    const requests = ASSETS.map(url => new Request(url, { cache: 'no-cache' }));
     event.waitUntil(caches.open(CACHE_NAME)
-        .then(cache => cache.addAll(ASSETS))
+        .then(cache => cache.addAll(requests))
         .then(() => self.skipWaiting()));
 });
 
