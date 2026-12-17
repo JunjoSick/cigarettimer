@@ -93,7 +93,7 @@ button svg {
     translate: -75% -13.6364%;
     width: 6.7%;
     height: 9.35%;
-    background: linear-gradient(transparent 13.6364%, var(--ledge, #0c0d2a) 13.6364%);
+    background: linear-gradient(transparent 13.6364%, var(--ledge, #141d49) 13.6364%);
 }
 .sky::after {
     content: "";
@@ -575,7 +575,7 @@ h3 { font-size: 16px; margin-bottom: 8px }
     #cat { left: calc(50% + var(--rooftop-width) * .315); top: 76%; height: 14% }
     #cat::after { width: 12vw }
     .rooftop { width: var(--rooftop-width) }
-    #tail { left: 89.23%; top: 91.39%; width: 7.72%; height: 6%; --ledge: #0d0d31 }
+    #tail { left: 89.23%; top: 91.39%; width: 7.72%; height: 6%; --ledge: #14183c }
     .day #tail { --ledge: #2b4784 }
     main { --clock: min(80vw, 52vh, 560px); top: 43% }
     /* Fit the full button hit areas in the strip below the swinging tip. */
@@ -586,7 +586,7 @@ h3 { font-size: 16px; margin-bottom: 8px }
     #balcony-tray { left: 32%; bottom: 11% }
     #cat { left: 80.5%; top: 78%; height: 10%; width: 10% }
     .rooftop { width: 100% }
-    #tail { left: 90.85%; top: 88.59%; width: 10.6%; height: 4.19%; --ledge: #0d0d30 }
+    #tail { left: 90.85%; top: 88.59%; width: 10.6%; height: 4.19%; --ledge: #0e0f30 }
     .day #tail { --ledge: #2a4781 }
     footer { bottom: max(env(safe-area-inset-bottom), calc(5.5% - 22px)) }
 }

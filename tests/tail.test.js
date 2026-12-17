@@ -33,7 +33,6 @@ function scene(random = .999999) {
         cat, tail: canvas, 'pet-heart': { content: { firstElementChild: heart } },
     })[id];
     document.body = { classList: { contains: () => false } };
-    document.querySelector = () => new EventTarget();
     const motion = new EventTarget();
     const jobs = new Set();
     const frames = new Set();
@@ -53,7 +52,7 @@ function scene(random = .999999) {
         clearTimeout: job => jobs.delete(job),
     });
     return {
-        pixels, motion, document, jobs, frames, hearts, announcements,
+        ctx, pixels, motion, document, jobs, frames, hearts, announcements,
         pet: () => cat.dispatchEvent(new Event('click')),
         advance(ms) {
             now += ms;
@@ -132,6 +131,28 @@ test('a pet during an idle swish preserves the pose and its animation frame', ()
     assert.equal(hearts.size, 1);
     advance(1500);
     assert.deepEqual(pixels, rest);
+});
+
+test('switching scenes recolors the idle curl and preserves an active swish', () => {
+    const { ctx, pixels, document, pet, advance, frames } = scene();
+    const night = ctx.fillStyle;
+    const rest = pixels.slice();
+    document.body.classList.contains = name => name === 'day';
+    document.dispatchEvent(new Event('scenechange'));
+    assert.notEqual(ctx.fillStyle, night);
+    assert.deepEqual(pixels, rest);
+
+    pet();
+    advance(400);
+    const pose = pixels.slice();
+    const [frame] = frames;
+    assert.notDeepEqual(pose, rest);
+    document.body.classList.contains = () => false;
+    document.dispatchEvent(new Event('scenechange'));
+    assert.deepEqual(pixels, pose);
+    assert(frames.has(frame));
+    advance(20);
+    assert.equal(ctx.fillStyle, night);
 });
 
 test('hidden tabs and reduced motion stop the tail and allow hearts to expire', () => {

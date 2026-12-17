@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cigarettimer-v10';
+const CACHE_NAME = 'cigarettimer-v11';
 const ASSETS = [
     './', './index.html', './style.css', './script.js', './tail.js', './manifest.json',
     './rooftop.png', './rooftop-mobile.png', './rooftop-square.png',

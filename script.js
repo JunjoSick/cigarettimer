@@ -14,7 +14,8 @@ const srAnnouncer = document.getElementById('sr-announcer');
 
 // Settings elements
 const sceneBtn = document.getElementById('scene-btn');
-const rooftopImage = document.querySelector('.rooftop img');
+const sunsetPicture = document.querySelector('.rooftop picture');
+let dayPicture;
 const settingsBtn = document.getElementById('settings-btn');
 const settingsPanel = document.getElementById('settings-panel');
 const settingsOverlay = document.getElementById('settings-overlay');
@@ -325,29 +326,47 @@ function clearStats() {
 }
 
 // --- Settings Functions ---
-function updateScenePalette() {
-    const day = settings.scene === 'day';
-    document.body.classList.toggle('day', day);
-    document.querySelector('meta[name="theme-color"]').content = day ? '#137dea' : '#13114b';
-}
-
-function applyScene() {
-    const day = settings.scene === 'day';
+async function applyScene(allowFallback = true) {
+    const scene = settings.scene;
+    const day = scene === 'day';
     sceneBtn.title = day ? 'Switch to sunset' : 'Switch to day';
     sceneBtn.setAttribute('aria-label', sceneBtn.title);
 
-    // Let <picture> continue to choose the right crop on resize or rotation.
-    for (const image of document.querySelectorAll('.rooftop [data-day]')) {
-        const attr = image.tagName === 'IMG' ? 'src' : 'srcset';
-        image.dataset.sunset ??= image.getAttribute(attr);
-        const url = day ? image.dataset.day : image.dataset.sunset;
-        if (image.getAttribute(attr) !== url) image.setAttribute(attr, url);
+    // Create daylight on demand. Both pictures follow rotation even while hidden.
+    if (day && !dayPicture) {
+        dayPicture = sunsetPicture.cloneNode(true);
+        dayPicture.hidden = true;
+        for (const source of dayPicture.querySelectorAll('source')) {
+            source.srcset = source.dataset.day;
+        }
+        const image = dayPicture.querySelector('img');
+        image.src = image.dataset.day;
+        sunsetPicture.after(dayPicture);
     }
 
-    // A cached image can paint before its load event fires.
-    queueMicrotask(() => {
-        if (rooftopImage.complete && rooftopImage.naturalWidth) updateScenePalette();
-    });
+    // Decode the selected crop before changing the picture, clock and tail together.
+    const picture = day ? dayPicture : sunsetPicture;
+    const image = picture.querySelector('img');
+    // A previous failure sticks to the image until the browser reselects its source.
+    if (image.complete && !image.naturalWidth) image.src = image.src;
+    try {
+        await image.decode();
+    } catch {
+        // Rotation can cancel a decode. Only fall back once for an actual failure.
+        if (!allowFallback || !image.complete || image.naturalWidth || settings.scene !== scene) return;
+        settings.scene = day ? 'sunset' : 'day';
+        announce(day ? 'Day scene unavailable. Showing sunset.' : 'Sunset unavailable. Showing day.');
+        saveSettings();
+        applyScene(false);
+        return;
+    }
+
+    if (!picture.hidden || settings.scene !== scene) return;
+    sunsetPicture.hidden = day;
+    if (dayPicture) dayPicture.hidden = !day;
+    document.body.classList.toggle('day', day);
+    document.querySelector('meta[name="theme-color"]').content = day ? '#137dea' : '#13114b';
+    document.dispatchEvent(new Event('scenechange'));
 }
 
 function loadSettings() {
@@ -906,15 +925,9 @@ document.addEventListener('fullscreenchange', () => {
 });
 
 // Settings listeners
-// Keep the clock and ledge colors with the old rooftop while the new one loads.
-rooftopImage.addEventListener('load', updateScenePalette);
-rooftopImage.addEventListener('error', () => {
-    if (settings.scene !== 'day') return;
-    settings.scene = 'sunset';
-    applyScene();
-    saveSettings();
-    announce('Day scene unavailable. Showing sunset.');
-});
+for (const source of sunsetPicture.querySelectorAll('source')) {
+    matchMedia(source.media).addEventListener('change', () => applyScene());
+}
 sceneBtn.addEventListener('click', () => {
     settings.scene = settings.scene === 'day' ? 'sunset' : 'day';
     applyScene();

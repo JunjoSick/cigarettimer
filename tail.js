@@ -94,7 +94,7 @@
 
     document.addEventListener('visibilitychange', idle);
     reduced.addEventListener('change', idle);
-    document.querySelector('.rooftop img').addEventListener('load', () => {
+    document.addEventListener('scenechange', () => {
         if (frame === null) draw();
     });
     idle();
